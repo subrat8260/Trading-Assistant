@@ -1,8 +1,10 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Receipt, BarChart3, Settings, X, Activity } from 'lucide-react';
+import { LayoutDashboard, Receipt, BarChart3, Settings, X, Activity, Timer, PieChart } from 'lucide-react';
 
 const navItems = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+  { name: 'Auto Signals', path: '/auto-signals', icon: Timer },
+  { name: 'Assets Analysis', path: '/assets-analysis', icon: PieChart },
   { name: 'Trade Log', path: '/trades', icon: Receipt },
   { name: 'Analytics', path: '/analytics', icon: BarChart3 },
   { name: 'Settings', path: '/settings', icon: Settings },

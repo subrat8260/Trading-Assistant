@@ -69,7 +69,7 @@ export const PAIR_LIST = [
   'IBEX 35 (OTC)',
 ];
 
-export const TIMEFRAME_LIST = ['ALL', '00:05', '00:10', '00:15', '00:30', '01:00', '02:00', '05:00', '10:00', '30:00', '59:00'];
+export const TIMEFRAME_LIST = ['ALL', '00:05', '00:10', '00:15', '00:30', '01:00', '02:00', '03:00', '05:00', '10:00', '15:00', '30:00', '60:00'];
 
 const TradeFilterModal = ({
   isOpen,

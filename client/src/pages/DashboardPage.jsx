@@ -22,12 +22,16 @@ import {
   ChevronDown,
   Clock,
   AlertTriangle,
+  Timer,
+  Square,
 } from 'lucide-react';
 import StatCard from '../components/common/StatCard';
 import Badge from '../components/common/Badge';
 import Toast from '../components/common/Toast';
 import SelectPairModal from '../components/common/SelectPairModal';
 import SelectTimeframeModal from '../components/common/SelectTimeframeModal';
+import DashboardAutoModal from '../components/common/DashboardAutoModal';
+import { computeNextAutoSlot, parseTimeframeToMs } from '../utils/autoSignalTime';
 import { calculateMasanielloJS } from '../utils/masanielloCalculator';
 import LiveClockWidget from '../components/common/LiveClockWidget';
 import useAuth from '../hooks/useAuth';
@@ -133,7 +137,12 @@ const DashboardPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPairModalOpen, setIsPairModalOpen] = useState(false);
   const [isTimeframeModalOpen, setIsTimeframeModalOpen] = useState(false);
+  const [isAutoModalOpen, setIsAutoModalOpen] = useState(false);
   const [isEndSessionModalOpen, setIsEndSessionModalOpen] = useState(false);
+
+  // Dashboard Auto Signal State
+  const [autoConfig, setAutoConfig] = useState(null);
+  const [autoNowMs, setAutoNowMs] = useState(Date.now());
 
   // Start Session Modal Parameters
   const [setupCapital, setSetupCapital] = useState(100);
@@ -185,6 +194,75 @@ const DashboardPage = () => {
       showToast(err.message || 'Failed to generate signal from Signal24x7', 'error');
     }
   }, [generateSignalMutation, selectedPair, selectedTimeframe]);
+
+  // Handlers: Dashboard Auto Signal Mode
+  const handleStartDashboardAuto = useCallback(
+    ({ startTimeStr, leadSeconds }) => {
+      const slot = computeNextAutoSlot(startTimeStr, selectedTimeframe, leadSeconds, Date.now());
+      setAutoConfig({
+        startTimeStr,
+        ...slot,
+      });
+      setAutoNowMs(Date.now());
+      showToast(
+        `Auto signal started (${leadSeconds}s before every ${selectedTimeframe} candle)`,
+        'success'
+      );
+    },
+    [selectedTimeframe]
+  );
+
+  const handleStopDashboardAuto = useCallback(() => {
+    setAutoConfig(null);
+    showToast('Auto signal stopped.', 'info');
+  }, []);
+
+  // Re-align Auto schedule if timeframe changes while Auto is active
+  useEffect(() => {
+    setAutoConfig((prev) => {
+      if (!prev) return null;
+      const newIntervalMs = parseTimeframeToMs(selectedTimeframe);
+      if (prev.intervalMs === newIntervalMs) return prev;
+      return {
+        startTimeStr: prev.startTimeStr,
+        ...computeNextAutoSlot(prev.startTimeStr, selectedTimeframe, prev.leadSeconds, Date.now()),
+      };
+    });
+  }, [selectedTimeframe]);
+
+  // 1s countdown ticker while Dashboard Auto is active
+  useEffect(() => {
+    if (!autoConfig) return undefined;
+    const ticker = setInterval(() => setAutoNowMs(Date.now()), 1000);
+    return () => clearInterval(ticker);
+  }, [autoConfig]);
+
+  // Fire generateSignal automatically at each scheduled pre-candle timestamp
+  useEffect(() => {
+    if (!autoConfig) return undefined;
+    const delayMs = Math.max(0, autoConfig.nextFireMs - Date.now());
+    const timer = setTimeout(() => {
+      handleGenerateSignal();
+      setAutoConfig((prev) => {
+        if (!prev) return null;
+        const intervalMs = parseTimeframeToMs(selectedTimeframe);
+        const leadMs = prev.leadSeconds * 1000;
+        let nextTarget = prev.nextTargetMs + intervalMs;
+        const now = Date.now();
+        while (nextTarget - leadMs <= now + 500) {
+          nextTarget += intervalMs;
+        }
+        return {
+          ...prev,
+          intervalMs,
+          nextTargetMs: nextTarget,
+          nextFireMs: nextTarget - leadMs,
+        };
+      });
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [autoConfig, selectedTimeframe, handleGenerateSignal]);
 
   // Handler: Record Trade Result (WIN / LOSS) - Continuous Sequence Processing
   const handleRecordResult = useCallback(
@@ -274,6 +352,17 @@ const DashboardPage = () => {
         onClose={() => setIsTimeframeModalOpen(false)}
         selectedTimeframe={selectedTimeframe}
         onSelectTimeframe={setSelectedTimeframe}
+      />
+
+      <DashboardAutoModal
+        isOpen={isAutoModalOpen}
+        onClose={() => setIsAutoModalOpen(false)}
+        selectedPair={selectedPair}
+        selectedTimeframe={selectedTimeframe}
+        isAutoRunning={Boolean(autoConfig)}
+        initialLeadSeconds={autoConfig?.leadSeconds ?? 5}
+        onStartAuto={handleStartDashboardAuto}
+        onStopAuto={handleStopDashboardAuto}
       />
 
       {/* Header Banner */}
@@ -619,23 +708,91 @@ const DashboardPage = () => {
             </div>
           </div>
 
-          <button
-            onClick={handleGenerateSignal}
-            disabled={generateSignalMutation.isPending}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500 transition-all disabled:opacity-50"
-          >
-            {generateSignalMutation.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Analyzing Market Signals...
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4 fill-current" />
-                Generate Signal <span className="text-xs font-normal text-indigo-200">[G]</span>
-              </>
-            )}
-          </button>
+          <div className="flex gap-2.5">
+            <button
+              onClick={handleGenerateSignal}
+              disabled={generateSignalMutation.isPending}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500 transition-all disabled:opacity-50"
+            >
+              {generateSignalMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Analyzing Market Signals...
+                </>
+              ) : (
+                <>
+                  <Zap className="h-4 w-4 fill-current" />
+                  Generate Signal <span className="text-xs font-normal text-indigo-200">[G]</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsAutoModalOpen(true)}
+              className={`flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition-all ${
+                autoConfig
+                  ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border border-slate-700 bg-slate-950/80 text-slate-200 hover:border-indigo-500/50 hover:text-white'
+              }`}
+              title="Configure automatic signal generation"
+            >
+              <Timer
+                className={`h-4 w-4 ${
+                  autoConfig ? 'text-emerald-400 animate-pulse' : 'text-indigo-400'
+                }`}
+              />
+              <span>{autoConfig ? 'Auto ON' : 'Auto'}</span>
+            </button>
+          </div>
+
+          {autoConfig && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-200">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                <span>
+                  Next at{' '}
+                  <strong className="font-mono text-amber-300">
+                    {new Date(autoConfig.nextFireMs).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                      hour12: true,
+                    })}
+                  </strong>{' '}
+                  <span className="text-slate-300">
+                    ({autoConfig.leadSeconds}s before{' '}
+                    {new Date(autoConfig.nextTargetMs).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                      hour12: true,
+                    })}
+                    )
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-emerald-300">
+                  {(() => {
+                    const secLeft = Math.max(0, Math.ceil((autoConfig.nextFireMs - autoNowMs) / 1000));
+                    const m = Math.floor(secLeft / 60);
+                    const s = secLeft % 60;
+                    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                  })()}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleStopDashboardAuto}
+                  className="flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500 transition-colors"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  Stop
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* ACTIVE SIGNAL DISPLAY CARD */}
           {activeSignal ? (

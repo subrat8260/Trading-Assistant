@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Settings, Shield, Server, Database, Save, CheckCircle2, Loader2, LogOut, ChevronDown, Globe, AlertTriangle, X } from 'lucide-react';
+import { Settings, Shield, Server, Save, CheckCircle2, Loader2, ChevronDown, Globe } from 'lucide-react';
 import useTheme from '../hooks/useTheme.js';
 import useAuth from '../hooks/useAuth.js';
 import Badge from '../components/common/Badge.jsx';
@@ -8,14 +8,13 @@ import SelectRiskToleranceModal, { RISK_TOLERANCE_OPTIONS } from '../components/
 
 const SettingsPage = () => {
   const { theme, toggleTheme } = useTheme();
-  const { user, updatePreferences, logout } = useAuth();
+  const { user, updatePreferences } = useAuth();
 
   const [currency, setCurrency] = useState(user?.preferences?.currency || 'USD');
   const [riskTolerance, setRiskTolerance] = useState(user?.preferences?.riskTolerance || 'moderate');
   const [defaultLeverage, setDefaultLeverage] = useState(user?.preferences?.defaultLeverage || 1);
   const [isCurrencyModalOpen, setIsCurrencyModalOpen] = useState(false);
   const [isRiskModalOpen, setIsRiskModalOpen] = useState(false);
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -52,17 +51,6 @@ const SettingsPage = () => {
             Manage your trading parameters, risk tolerance, and profile settings stored in MongoDB.
           </p>
         </div>
-
-        {/* Top Right Red Sign Out Button */}
-        <button
-          type="button"
-          onClick={() => setIsLogoutModalOpen(true)}
-          className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-rose-600/20 hover:bg-rose-500 transition-all active:scale-95 self-start sm:self-auto"
-          title="Sign Out"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
-        </button>
       </div>
 
       {successMsg && (
@@ -171,28 +159,22 @@ const SettingsPage = () => {
           </div>
         </div>
 
-        {/* Account Info & Architecture Status */}
+        {/* Workspace Status */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 shadow-md">
           <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
             <Server className="h-5 w-5 text-indigo-400" />
-            <h2 className="text-lg font-semibold text-white">Authenticated Session Info</h2>
+            <h2 className="text-lg font-semibold text-white">Workspace Access Info</h2>
           </div>
           <div className="mt-4 space-y-3 text-sm">
             <div className="flex items-center justify-between border-b border-slate-800/60 pb-2">
-              <span className="text-slate-400">Logged In User</span>
-              <span className="font-semibold text-white">{user?.name} ({user?.email})</span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-800/60 pb-2">
-              <span className="flex items-center gap-2 text-slate-300">
-                <Database className="h-4 w-4 text-emerald-400" /> Password Security
-              </span>
-              <Badge variant="success">Bcrypt Hashed (Select: False)</Badge>
+              <span className="text-slate-400">Active Workspace</span>
+              <span className="font-semibold text-white">{user?.name || 'Trading Workspace'}</span>
             </div>
             <div className="flex items-center justify-between pb-2">
               <span className="flex items-center gap-2 text-slate-300">
-                <Shield className="h-4 w-4 text-emerald-400" /> JWT Token Mechanism
+                <Shield className="h-4 w-4 text-emerald-400" /> Access Mode
               </span>
-              <Badge variant="info">Short Access + HTTP-Only Refresh</Badge>
+              <Badge variant="success">Open Access (No Login Required)</Badge>
             </div>
           </div>
         </div>
@@ -212,51 +194,6 @@ const SettingsPage = () => {
         selectedRisk={riskTolerance}
         onSelectRisk={(selectedRiskId) => setRiskTolerance(selectedRiskId)}
       />
-
-      {/* Sign Out Confirmation Popup Modal */}
-      {isLogoutModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md rounded-2xl border border-rose-500/40 bg-slate-950 p-6 shadow-2xl space-y-5 text-center">
-            <button
-              type="button"
-              onClick={() => setIsLogoutModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500 border border-rose-500/20 shadow-lg shadow-rose-500/10">
-              <AlertTriangle className="h-7 w-7" />
-            </div>
-
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold text-white tracking-tight">Are you sure?</h2>
-              <p className="text-xs text-slate-400">
-                Are you sure you want to sign out of your trading account? You will need to log back in to access live trading signals and session tracking.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsLogoutModalOpen(false)}
-                className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition-all"
-              >
-                No, Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={logout}
-                className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-rose-600/20 hover:bg-rose-500 transition-all active:scale-95"
-              >
-                <LogOut className="h-4 w-4" />
-                Yes, Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

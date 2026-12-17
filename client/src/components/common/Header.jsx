@@ -1,13 +1,13 @@
-import { Sun, Moon, Menu, Bell, LogOut } from 'lucide-react';
+import { Sun, Moon, Menu, Bell } from 'lucide-react';
 import useTheme from '../../hooks/useTheme.js';
 import useAuth from '../../hooks/useAuth.js';
 import rrIcon from '../../assets/rr-icon.webp';
 
 const Header = ({ onMobileMenuToggle }) => {
   const { theme, toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
+  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'T';
 
   return (
     <header className="sticky top-0 z-50 flex h-16 w-full items-center justify-between border-b border-slate-800 bg-slate-900 px-4 sm:px-6">

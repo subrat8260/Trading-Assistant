@@ -1,6 +1,7 @@
 import app from './src/app.js';
 import config from './src/config/index.js';
 import connectDatabase from './src/config/database.js';
+import autoSignalService from './src/services/autoSignal.service.js';
 
 // Handle uncaught exceptions
 process.on('uncaughtException', (err) => {
@@ -9,8 +10,12 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
-// Connect to MongoDB
-connectDatabase();
+// Connect to MongoDB and recover any active scheduled jobs
+connectDatabase().then((conn) => {
+  if (conn) {
+    autoSignalService.recoverJobs();
+  }
+});
 
 // Start HTTP server
 const server = app.listen(config.port, () => {

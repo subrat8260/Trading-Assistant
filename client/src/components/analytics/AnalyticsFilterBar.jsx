@@ -25,7 +25,7 @@ const PAIRS = [
   'Bitcoin (OTC)',
 ];
 
-const TIMEFRAMES = ['ALL', '01:00', '00:05', '00:15', '00:30', '02:00', '05:00', '10:00'];
+const TIMEFRAMES = ['ALL', '01:00', '00:05', '00:15', '00:30', '02:00', '03:00', '05:00', '10:00', '15:00'];
 
 const DATE_PRESETS = [
   { label: 'All Time', key: 'all' },

@@ -62,6 +62,9 @@ const tradeLogSchema = new mongoose.Schema(
   }
 );
 
+tradeLogSchema.index({ sessionId: 1, createdAt: -1 });
+tradeLogSchema.index({ userId: 1, createdAt: -1 });
+
 const TradeLog = mongoose.model('TradeLog', tradeLogSchema);
 
 export default TradeLog;

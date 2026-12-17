@@ -214,14 +214,15 @@ class TradingSessionService {
    * Get current active session & trade logs
    */
   async getCurrentSession(userId) {
-    const session = await TradingSession.findOne({ userId, status: 'ACTIVE' });
+    const session = await TradingSession.findOne({ userId, status: 'ACTIVE' }).lean();
     if (!session) {
       return { session: null, recentTrades: [] };
     }
 
     const recentTrades = await TradeLog.find({ sessionId: session._id })
       .sort({ createdAt: -1 })
-      .limit(50);
+      .limit(50)
+      .lean();
 
     return { session, recentTrades };
   }

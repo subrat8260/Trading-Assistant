@@ -527,24 +527,35 @@ class AutoSignalService {
   /**
    * Build per-asset historical auto-signal analysis and real-market win ratios
    */
-  async getAssetsAnalysis(userId, { startDate, endDate, pair } = {}) {
+  async getAssetsAnalysis(userId, { startDate, endDate, pair, timeframe } = {}) {
     const query = { userId };
     if (pair && pair !== 'ALL') {
       query.currencyPair = pair;
+    }
+    if (timeframe && timeframe !== 'ALL') {
+      query.timeframe = timeframe;
     }
 
     const startMs = startDate ? new Date(startDate).getTime() : null;
     const endMs = endDate ? new Date(endDate).getTime() : null;
 
     const allUserJobs = await AutoSignalJob.find({ userId })
-      .select('currencyPair')
+      .select('currencyPair timeframe')
       .lean();
     const availablePairs = [...new Set(allUserJobs.map((j) => j.currencyPair).filter(Boolean))].sort();
+    const availableTimeframes = [...new Set(allUserJobs.map((j) => j.timeframe).filter(Boolean))].sort();
 
     const jobs = await AutoSignalJob.find(query).sort({ createdAt: -1 }).lean();
-    const groupedByPair = new Map();
+
+    const assets = [];
+    let overallSignals = 0;
+    let overallCorrect = 0;
+    let overallIncorrect = 0;
+    let overallUnmarked = 0;
 
     for (const job of jobs) {
+      const rawSignals = [];
+
       for (const slot of job.slots || []) {
         if (slot.status !== 'SUCCESS') continue;
 
@@ -552,15 +563,10 @@ class AutoSignalService {
         if (startMs !== null && !Number.isNaN(startMs) && refTime < startMs) continue;
         if (endMs !== null && !Number.isNaN(endMs) && refTime > endMs) continue;
 
-        const assetPair = slot.currencyPair || job.currencyPair;
-        if (!groupedByPair.has(assetPair)) {
-          groupedByPair.set(assetPair, []);
-        }
-
-        groupedByPair.get(assetPair).push({
+        rawSignals.push({
           jobId: String(job._id),
           slotIndex: slot.slotIndex,
-          currencyPair: assetPair,
+          currencyPair: slot.currencyPair || job.currencyPair,
           timeframe: job.timeframe,
           targetCandleTime: slot.targetCandleTime,
           scheduledRequestTime: slot.scheduledRequestTime,
@@ -574,15 +580,10 @@ class AutoSignalService {
           analysisLocked: Boolean(slot.analysisLocked),
         });
       }
-    }
 
-    const assets = [];
-    let overallSignals = 0;
-    let overallCorrect = 0;
-    let overallIncorrect = 0;
-    let overallUnmarked = 0;
+      if (rawSignals.length === 0) continue;
 
-    for (const [currencyPair, rawSignals] of groupedByPair.entries()) {
+      const currencyPair = job.currencyPair;
       const signals = rawSignals.sort(
         (a, b) => new Date(a.targetCandleTime).getTime() - new Date(b.targetCandleTime).getTime()
       );
@@ -686,7 +687,15 @@ class AutoSignalService {
       overallUnmarked += unmarkedCount;
 
       assets.push({
+        jobId: String(job._id),
         currencyPair,
+        timeframe: job.timeframe,
+        startTime: job.startTime,
+        endTime: job.endTime,
+        intervalSeconds: job.intervalSeconds,
+        leadSeconds: job.leadSeconds,
+        jobStatus: job.status,
+        createdAt: job.createdAt,
         totalSignals: signals.length,
         correctCount,
         incorrectCount,
@@ -717,11 +726,14 @@ class AutoSignalService {
     }
 
     const overallMarked = overallCorrect + overallIncorrect;
+    const uniquePairsCount = new Set(assets.map((a) => a.currencyPair)).size;
 
     return {
       availablePairs,
+      availableTimeframes,
       overallSummary: {
-        totalAssets: assets.length,
+        totalAssets: uniquePairsCount,
+        totalSchedules: assets.length,
         totalSignals: overallSignals,
         correctCount: overallCorrect,
         incorrectCount: overallIncorrect,

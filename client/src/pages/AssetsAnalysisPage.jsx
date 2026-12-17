@@ -68,6 +68,33 @@ const formatSignalTime = (value, showDate = false) => {
   });
 };
 
+const formatScheduleWindow = (startTime, endTime) => {
+  if (!startTime || !endTime) return '';
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  const startStr = start.toLocaleString([], {
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const endStr = end.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${startStr} → ${endStr}`;
+};
+
+const formatDurationLabel = (seconds) => {
+  if (!seconds) return '—';
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return s > 0 ? `${m}m ${s}s` : `${m}m`;
+};
+
 const AssetSignalCard = ({ signal, showDate, isUpdating, isLocked, onMarkOutcome }) => {
   const sigUpper = (signal.signal || '').toUpperCase();
   const isSell = sigUpper === 'SELL' || sigUpper === 'DOWN';
@@ -208,6 +235,9 @@ const AssetAnalysisBox = ({
               <h2 className="text-lg font-bold text-white tracking-tight">
                 {asset.currencyPair}
               </h2>
+              <span className="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-indigo-300">
+                TF {asset.timeframe || asset.timeframes?.[0]}
+              </span>
               {asset.isFullyAnalyzed ? (
                 <Badge variant="success">
                   Final Win Ratio: {asset.winRate}%
@@ -221,11 +251,23 @@ const AssetAnalysisBox = ({
               )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>{asset.totalSignals} signals generated</span>
-              <span>·</span>
-              <span className="font-mono text-indigo-300">
-                TF: {asset.timeframes.join(', ')}
-              </span>
+              <span>{asset.totalSignals} signals</span>
+              {asset.startTime && asset.endTime && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono text-slate-300">
+                    {formatScheduleWindow(asset.startTime, asset.endTime)}
+                  </span>
+                </>
+              )}
+              {asset.intervalSeconds && (
+                <>
+                  <span>·</span>
+                  <span className="font-mono text-slate-400">
+                    Int {formatDurationLabel(asset.intervalSeconds)} · -{asset.leadSeconds ?? 5}s
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -499,8 +541,9 @@ const AssetsAnalysisPage = () => {
   const [dateMode, setDateMode] = useState('TODAY'); // TODAY | YESTERDAY | CUSTOM | ALL
   const [selectedDate, setSelectedDate] = useState(() => getLocalDateInput(0));
   const [selectedPair, setSelectedPair] = useState('ALL');
+  const [selectedTimeframe, setSelectedTimeframe] = useState('ALL');
   const [updatingKey, setUpdatingKey] = useState(null);
-  const [lockingPair, setLockingPair] = useState(null);
+  const [lockingJobId, setLockingJobId] = useState(null);
   const [toast, setToast] = useState({ message: '', type: 'success' });
 
   const queryParams = useMemo(() => {
@@ -515,8 +558,11 @@ const AssetsAnalysisPage = () => {
     if (selectedPair !== 'ALL') {
       params.pair = selectedPair;
     }
+    if (selectedTimeframe !== 'ALL') {
+      params.timeframe = selectedTimeframe;
+    }
     return params;
-  }, [dateMode, selectedDate, selectedPair]);
+  }, [dateMode, selectedDate, selectedPair, selectedTimeframe]);
 
   const { data, isLoading } = useAssetsAnalysis(queryParams);
   const updateOutcomeMutation = useUpdateSlotOutcome();
@@ -525,8 +571,10 @@ const AssetsAnalysisPage = () => {
   const analysis = data?.data || {};
   const assets = analysis.assets || [];
   const availablePairs = analysis.availablePairs || [];
+  const availableTimeframes = analysis.availableTimeframes || [];
   const overall = analysis.overallSummary || {
     totalAssets: 0,
+    totalSchedules: 0,
     totalSignals: 0,
     correctCount: 0,
     incorrectCount: 0,
@@ -550,7 +598,8 @@ const AssetsAnalysisPage = () => {
   };
 
   const handleToggleLock = async (asset, locked) => {
-    setLockingPair(asset.currencyPair);
+    const boxId = asset.jobId || asset.currencyPair;
+    setLockingJobId(boxId);
     try {
       const slots = asset.signals.map((s) => ({
         jobId: s.jobId,
@@ -559,8 +608,8 @@ const AssetsAnalysisPage = () => {
       await toggleLockMutation.mutateAsync({ locked, slots });
       setToast({
         message: locked
-          ? `${asset.currencyPair} analysis locked.`
-          : `${asset.currencyPair} analysis unlocked.`,
+          ? `${asset.currencyPair} (${asset.timeframe}) schedule locked.`
+          : `${asset.currencyPair} (${asset.timeframe}) schedule unlocked.`,
         type: locked ? 'success' : 'info',
       });
     } catch (err) {
@@ -569,7 +618,7 @@ const AssetsAnalysisPage = () => {
         type: 'error',
       });
     } finally {
-      setLockingPair(null);
+      setLockingJobId(null);
     }
   };
 
@@ -659,13 +708,27 @@ const AssetsAnalysisPage = () => {
             ))}
           </select>
 
-          {(dateMode !== 'TODAY' || selectedPair !== 'ALL') && (
+          <select
+            value={selectedTimeframe}
+            onChange={(e) => setSelectedTimeframe(e.target.value)}
+            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs font-mono font-semibold text-indigo-300 focus:border-indigo-500 focus:outline-none cursor-pointer"
+          >
+            <option value="ALL">All TF ({availableTimeframes.length})</option>
+            {availableTimeframes.map((tf) => (
+              <option key={tf} value={tf}>
+                TF {tf}
+              </option>
+            ))}
+          </select>
+
+          {(dateMode !== 'TODAY' || selectedPair !== 'ALL' || selectedTimeframe !== 'ALL') && (
             <button
               type="button"
               onClick={() => {
                 setDateMode('TODAY');
                 setSelectedDate(getLocalDateInput(0));
                 setSelectedPair('ALL');
+                setSelectedTimeframe('ALL');
               }}
               className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:text-white"
             >
@@ -678,9 +741,9 @@ const AssetsAnalysisPage = () => {
       {/* OVERALL SUMMARY STRIP */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard
-          title="Assets Tracked"
-          value={overall.totalAssets}
-          change={`${overall.totalSignals} total signals`}
+          title="Schedules Shown"
+          value={overall.totalSchedules ?? assets.length}
+          change={`${overall.totalAssets} assets · ${overall.totalSignals} signals`}
           isPositive={true}
           icon={Globe}
         />
@@ -736,17 +799,20 @@ const AssetsAnalysisPage = () => {
         </div>
       ) : (
         <div className="space-y-6">
-          {assets.map((asset) => (
-            <AssetAnalysisBox
-              key={asset.currencyPair}
-              asset={asset}
-              showDate={dateMode === 'ALL'}
-              updatingKey={updatingKey}
-              isLocking={lockingPair === asset.currencyPair}
-              onMarkOutcome={handleMarkOutcome}
-              onToggleLock={handleToggleLock}
-            />
-          ))}
+          {assets.map((asset) => {
+            const boxId = asset.jobId || `${asset.currencyPair}::${asset.timeframe}`;
+            return (
+              <AssetAnalysisBox
+                key={boxId}
+                asset={asset}
+                showDate={dateMode === 'ALL'}
+                updatingKey={updatingKey}
+                isLocking={lockingJobId === boxId}
+                onMarkOutcome={handleMarkOutcome}
+                onToggleLock={handleToggleLock}
+              />
+            );
+          })}
         </div>
       )}
     </div>
